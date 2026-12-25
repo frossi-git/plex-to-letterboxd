@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 API_URL = "https://community.plex.tv/api"
@@ -114,6 +115,23 @@ def post_graphql(token, client_id, user_uuid, after=None):
     return data
 
 
+def format_watch_date(value):
+    if not value:
+        return ""
+
+    text = str(value).strip()
+    if not text:
+        return ""
+
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc)
+        return parsed.date().isoformat()
+    except ValueError:
+        return text[:10] if len(text) >= 10 else ""
+
+
 def normalize_movie(item, history_node):
     if not isinstance(item, dict):
         return None
@@ -138,7 +156,7 @@ def normalize_movie(item, history_node):
         "plex_key": item.get("key") or "",
         "plex_url": item.get("publicPagesURL") or "",
         "history_entry_id": history_node.get("id"),
-        "view_date": history_node.get("date"),
+        "view_date": format_watch_date(history_node.get("date")),
     }
 
 
@@ -163,12 +181,14 @@ def main():
     env_uuid = (os.environ.get("PLEX_USER_UUID") or "").strip()
 
     if env_uuid:
-        typed_uuid = input(
+        typed_uuid = getpass.getpass(
             f"Plex profile UUID [{env_uuid}]: "
         ).strip()
         user_uuid = typed_uuid or env_uuid
     else:
-        user_uuid = input("Plex profile UUID: ").strip()
+        user_uuid = getpass.getpass(
+            "Plex profile UUID: "
+        ).strip()
 
     if not user_uuid:
         sys.exit("Missing Plex profile UUID.")
@@ -242,7 +262,17 @@ def main():
                 str(movie["year"]),
             )
 
-        movies_by_key[key] = movie
+        existing = movies_by_key.get(key)
+        if existing is None:
+            movies_by_key[key] = movie
+            continue
+
+        if movie["view_date"] and (
+            not existing["view_date"]
+            or movie["view_date"] > existing["view_date"]
+        ):
+            existing["view_date"] = movie["view_date"]
+            existing["history_entry_id"] = movie["history_entry_id"]
 
     movies = sorted(
         movies_by_key.values(),
@@ -271,7 +301,7 @@ def main():
     ) as f:
         writer = csv.DictWriter(
             f,
-            fieldnames=["Title", "Year"],
+            fieldnames=["Title", "Year", "WatchedDate"],
         )
         writer.writeheader()
 
@@ -279,6 +309,7 @@ def main():
             writer.writerow({
                 "Title": movie["title"],
                 "Year": movie["year"],
+                "WatchedDate": movie["view_date"],
             })
 
     with review_path.open(
@@ -292,6 +323,7 @@ def main():
                 "Title",
                 "Year",
                 "PlexMetadataID",
+                "WatchedDate",
             ],
         )
         writer.writeheader()
@@ -303,6 +335,7 @@ def main():
                 "PlexMetadataID": (
                     movie["plex_metadata_id"] or ""
                 ),
+                "WatchedDate": movie["view_date"],
             })
 
     print(f"Total Watch History entries: {len(all_nodes)}")
@@ -318,7 +351,7 @@ def main():
         "Carefully review the match preview before confirming."
     )
     print(
-        "The CSV contains title and year only, not watch dates."
+        "The CSV includes title, year, and watch date."
     )
 
 

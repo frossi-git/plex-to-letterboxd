@@ -42,8 +42,8 @@ Using environment variables is optional. If `PLEX_TOKEN` is not set, the script 
 
 The `export/` directory contains:
 
-- `letterboxd_import.csv`: UTF-8 CSV with BOM and `Title` and `Year` columns.
-- `plex_movies.json`: exported movie data, including Plex IDs and metadata.
+- `letterboxd_import.csv`: UTF-8 CSV with BOM and `Title`, `Year`, and `WatchedDate` columns.
+- `plex_movies.json`: exported movie data, including Plex IDs and watch dates.
 - `unmatched_movies.csv`: review copy of the exported titles.
 
 The query uses `GetWatchHistoryHub` at `https://community.plex.tv/api` with cursor-based pagination (`first=50`, `pageInfo.endCursor`). It keeps only items whose `metadataItem.type` is `movie` and deduplicates them by Plex metadata ID.
@@ -52,15 +52,16 @@ Exported files are ignored by Git and may contain personal Watch History data. D
 
 ## Letterboxd import
 
-Open https://letterboxd.com/import/ and upload `export/letterboxd_import.csv`.
+Open [Letterboxd Import](https://letterboxd.com/import/) and upload `export/letterboxd_import.csv`.
 
-The file contains `Title` and `Year`, so Letterboxd makes best-effort matches. Review the preview and correct any wrong matches before confirming. Letterboxd cannot be used to reverse an import after confirmation.
+The file contains `Title`, `Year`, and `WatchedDate`, so Letterboxd makes best-effort matches and imports available watch dates. Dates use `YYYY-MM-DD`. Review the preview and correct any wrong matches before confirming. Letterboxd cannot be used to reverse an import after confirmation.
 
 ## Limitations
 
 - `community.plex.tv/api` is a GraphQL API used by Plex Web, but it is not a stable public API with a guaranteed contract.
 - Cloud Watch History includes only activity synchronized to Plex Cloud.
-- The CSV does not include watch dates.
+- Movies watched more than once are exported once, using the latest watch date; Letterboxd diary imports may have additional behavior for repeated watches.
+- When Plex does not expose a watch date for a movie, the `WatchedDate` field is left blank.
 - Title/year matching is approximate. Exact matches require identifiers such as `tmdbID`, `imdbID`, or `LetterboxdURI`; this tool does not invent those identifiers.
 
 ## Privacy
